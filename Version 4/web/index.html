@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Do Fair Coins and Dice Exist?</title>
+<link rel="icon" href="data:,">
+<script>
+// Before anything is drawn, so a page in dark mode never starts white. Storage can be blocked; then it starts light.
+try { if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch {}
+</script>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="ui.js"></script>
+</head>
+<body>
+<main>
+  <section class="theatre" aria-label="3D stage">
+    <div id="stage" tabindex="0" role="group" aria-label="3D view. Arrow keys turn it, plus and minus zoom, 0 resets."></div>
+    <div class="hint">
+      <details><summary>Controls</summary>
+        <table>
+          <tr><td>Turn</td><td>Drag, or scroll with two fingers</td></tr>
+          <tr><td>Zoom</td><td>Pinch, or mouse wheel</td></tr>
+          <tr><td>Slide</td><td>Shift and drag, or right-drag</td></tr>
+          <tr><td>Look closer</td><td>Click a landed coin or die</td></tr>
+          <tr><td>Reset</td><td>Double-click</td></tr>
+          <tr><td>Toss or throw</td><td>Space</td></tr>
+        </table>
+      </details>
+      <p id="start-side" hidden></p>
+      <p id="bias-flag" hidden></p>
+    </div>
+    <div class="stage-options">
+      <label><input type="checkbox" id="cinematic" checked> Cinematic</label>
+      <label><input type="checkbox" id="sound" checked> Sound</label>
+    </div>
+    <p id="stage-lost" role="status" hidden>The computer's graphics system interrupted the 3D view. It usually comes back by itself. Throws still work and are still saved. If it stays away, reload this page.</p>
+    <p id="result" role="status"></p>
+    <div class="bar a"></div><div class="bar b"></div>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <form id="throw-form">
+      <div class="switch" role="group" aria-label="Object">
+        <button type="button" data-object="coin" aria-pressed="true">Coin</button>
+        <button type="button" data-object="die" aria-pressed="false">Die</button>
+      </div>
+      <label><span id="many-label">Coins at once</span> <input id="many" type="text" inputmode="numeric" value="1"></label>
+      <button id="throw" class="main">Toss coin</button>
+    </form>
+    <form id="simulate">
+      <label>Number of times <input id="n" type="text" inputmode="numeric" value="10,000"></label>
+      <label>Randomness <select id="random"><option value="seed">Repeatable</option><option value="system">System random</option></select></label>
+      <label id="seed-label">Seed <input id="seed" type="text" inputmode="numeric" value="301"></label>
+      <button class="second">Simulate</button>
+    </form>
+    <div class="fairness">
+      <label>Fairness <select id="fair"><option value="fair">Fair</option><option value="biased">Biased</option></select></label>
+      <span id="bias" hidden>
+        <label>Side <select id="side"></select></label>
+        <label>Probability <input id="p" type="text" inputmode="decimal" value="0.6"></label>
+      </span>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel-top">
+    <nav role="tablist" aria-label="Panels">
+      <button role="tab" id="tab-library" data-tab="library" aria-controls="library" aria-selected="true">Library</button>
+      <button role="tab" id="tab-results" data-tab="results" aria-controls="results" aria-selected="false" tabindex="-1">Results</button>
+      <button role="tab" id="tab-real" data-tab="real" aria-controls="real" aria-selected="false" tabindex="-1">Real trials</button>
+      <button role="tab" id="tab-errors" data-tab="errors" aria-controls="errors" aria-selected="false" tabindex="-1">Error rates</button>
+    </nav>
+    <button type="button" id="theme" aria-label="Dark mode" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="sun"><circle cx="12" cy="12" r="4.4"/><path d="M12 2.2v2.4M12 19.4v2.4M2.2 12h2.4M19.4 12h2.4M5.1 5.1l1.7 1.7M17.2 17.2l1.7 1.7M5.1 18.9l1.7-1.7M17.2 6.8l1.7-1.7"/></g>
+        <path class="moon" d="M20.2 14.4A8.6 8.6 0 1 1 9.6 3.8a6.9 6.9 0 0 0 10.6 10.6z"/>
+      </svg>
+    </button>
+    </div>
+    <p id="message" role="alert"></p>
+
+    <div id="library" class="tab" role="tabpanel" aria-labelledby="tab-library">
+      <div class="row"><h1>Library</h1><span><button class="link" id="archive">Start new library</button> &nbsp; <a class="link" href="/api/export.xlsx" download>Export to Excel</a></span></div>
+      <div id="live" hidden></div>
+      <div class="columns"><div id="col-coin"></div><div id="col-die"></div></div>
+    </div>
+
+    <div id="results" class="tab" role="tabpanel" aria-labelledby="tab-results" hidden>
+      <div class="row"><h1>Results</h1><button class="link" id="save-charts">Save charts as image</button></div>
+      <div class="fields">
+        <label class="grow">Data <select id="source"></select></label>
+        <label>Significance level <select id="alpha"><option>0.10</option><option selected>0.05</option><option>0.01</option></select></label>
+      </div>
+      <div id="analysis"></div>
+    </div>
+
+    <div id="real" class="tab" role="tabpanel" aria-labelledby="tab-real" hidden>
+      <h1>Real trials</h1>
+      <p>Throw a real coin or die, then record what you saw. These stay separate from simulated throws.</p>
+      <div class="fields">
+        <label>Object <select id="real-object"><option value="coin">Coin</option><option value="die">Die</option></select></label>
+        <label>Side up before <select id="real-start"></select></label>
+        <label>Drop height (cm) <input id="height" type="text" inputmode="decimal"></label>
+        <label class="grow">Thrown by <input id="thrower" maxlength="60"></label>
+      </div>
+      <p>Side up after:</p>
+      <div id="record"></div>
+      <div id="real-list"></div>
+    </div>
+
+    <div id="errors" class="tab" role="tabpanel" aria-labelledby="tab-errors" hidden>
+      <h1>Error rates</h1>
+      <p>Repeats a whole experiment many times and counts how often the test rejects fairness. Set Coin or Die and Fair or Biased in the controls.</p>
+      <form id="error-form" class="fields">
+        <label>Trials per experiment <input id="en" type="text" inputmode="numeric" value="200"></label>
+        <label>Experiments <input id="er" type="text" inputmode="numeric" value="2,000"></label>
+        <label>Seed <input id="es" type="text" inputmode="numeric" value="301"></label>
+        <label>Significance level <select id="ea"><option>0.10</option><option selected>0.05</option><option>0.01</option></select></label>
+        <button class="second">Run experiments</button>
+      </form>
+      <div id="error-list"></div>
+    </div>
+  </aside>
+</main>
+<div id="tip" hidden></div>
+</body>
+</html>

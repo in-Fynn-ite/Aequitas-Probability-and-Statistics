@@ -1,3 +1,5 @@
 library.db
 __pycache__/
 .DS_Store
+Version 4/*.db
+Version 4/*.db-*
